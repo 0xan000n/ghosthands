@@ -1,5 +1,7 @@
 # GhostHands
 
+![GhostHands](ghosthands.jpg)
+
 Invisible hands for your iOS Simulator. An [agent skill](https://skills.sh) that gives AI coding agents the ability to build, run, see, and interact with any iOS app — without opening Xcode, without moving your mouse.
 
 ## The Problem
