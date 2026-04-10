@@ -3,7 +3,7 @@ name: ghosthands
 description: "iOS Simulator automation for AI agents. Use when building, running, testing, or visually verifying iOS/macOS apps. Gives you invisible hands to build Xcode projects, take screenshots you can see, tap UI elements by label or coordinate, swipe, type text, navigate screens, stream logs, and run tests — all without opening Xcode and without moving the user's mouse. Trigger on: iOS development, SwiftUI changes, Xcode builds, simulator interaction, UI verification, visual testing, screenshot comparison, app debugging."
 metadata:
   author: "0xan000n"
-  version: "1.0.0"
+  version: "1.1.0"
 compatibility: "macOS 13+, Xcode 15+ (16+ recommended), idb (brew tap facebook/fb && brew install idb-companion && pip3 install fb-idb)"
 ---
 

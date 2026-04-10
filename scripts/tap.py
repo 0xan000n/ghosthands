@@ -80,39 +80,66 @@ def describe_all(udid):
 
 
 def find_element(udid, label):
-    """Find element by accessibility label (case-insensitive partial match).
+    """Find element by accessibility label (case-insensitive).
 
-    Falls back to grid-scanning with describe-point for elements not exposed
-    by describe-all (e.g., tab bar items which are AXRadioButtons).
+    Three-pass strategy:
+    1. Exact match in describe-all (fast, covers most elements)
+    2. Partial/substring match in describe-all
+    3. Grid scan with describe-point for hidden elements (tab bars, toolbars,
+       sheets) that describe-all doesn't return. Scans edge regions densely
+       and deduplicates by frame to avoid redundant probes.
     """
     elements = describe_all(udid)
     label_lower = label.lower()
-    # Exact match first
+
+    # Pass 1: exact match
     for el in elements:
         el_label = el.get("AXLabel", "") or ""
         if el_label.lower() == label_lower:
             return el
-    # Partial match
+
+    # Pass 2: substring match
     for el in elements:
         el_label = el.get("AXLabel", "") or ""
         if label_lower in el_label.lower():
             return el
 
-    # Fallback: grid scan with describe-point for hidden elements (tab bars, toolbars)
+    # Pass 3: grid scan for hidden elements (tab bars, toolbars, nav bars, sheets)
     w, h = get_screen_size(udid)
-    # Scan tab bar area (bottom 10% of screen) and toolbar area (top 15%)
-    scan_rows = [int(h * p) for p in (0.08, 0.10, 0.93, 0.95)]
-    scan_cols = [int(w * p) for p in (0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.95)]
+
+    # Scan regions where hidden elements live:
+    #   - Top nav/toolbar: y = 6-12% of screen
+    #   - Bottom tab bar: y = 90-96% of screen
+    #   - Sheet/modal buttons: y = 45-55% (dialogs often center vertically)
+    scan_rows = [int(h * p) for p in (0.06, 0.08, 0.10, 0.12, 0.90, 0.92, 0.94, 0.96)]
+    # Dense horizontal coverage: every ~12% across the screen
+    scan_cols = [int(w * p) for p in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68, 0.80, 0.92)]
+
+    # Track seen frames to skip duplicate probes hitting the same element
+    seen_frames = set()
+
     for y in scan_rows:
         for x in scan_cols:
             stdout, _, _ = idb_cmd(["ui", "describe-point", str(x), str(y)], udid)
             try:
                 el = json.loads(stdout)
                 el_label = el.get("AXLabel", "") or ""
-                if el_label and el_label.lower() == label_lower:
+                if not el_label:
+                    continue
+
+                # Deduplicate by frame to avoid re-checking the same element
+                f = el.get("frame", {})
+                frame_key = (round(f.get("x", 0)), round(f.get("y", 0)),
+                             round(f.get("width", 0)), round(f.get("height", 0)))
+                if frame_key in seen_frames:
+                    continue
+                seen_frames.add(frame_key)
+
+                if el_label.lower() == label_lower:
                     return el
             except json.JSONDecodeError:
                 continue
+
     return None
 
 

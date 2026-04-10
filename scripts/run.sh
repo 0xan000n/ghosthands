@@ -70,13 +70,47 @@ if [ -n "$BUNDLE_ID" ]; then
     xcrun simctl launch "$DESTINATION" "$BUNDLE_ID" 2>&1
 fi
 
-# Step 4: Screenshot after launch
-echo "=== Step 4: Screenshot ===" >&2
-sleep 2
+# Step 4: Wait for UI to stabilize, then screenshot
+echo "=== Step 4: Waiting for app to stabilize ===" >&2
 SCREENSHOT="/tmp/ghosthands-run-screenshot.png"
-xcrun simctl io "$DESTINATION" screenshot "$SCREENSHOT" 2>&1
+PREV_SCREENSHOT="/tmp/ghosthands-run-prev.png"
+MAX_WAIT=15  # max seconds to wait
+STABLE_COUNT=0
+NEEDED=2  # consecutive identical screenshots to consider stable
+ELAPSED=0
+
+# Initial delay for app to start rendering
+sleep 1
+xcrun simctl io "$DESTINATION" screenshot "$PREV_SCREENSHOT" 2>/dev/null
+
+while [ $ELAPSED -lt $MAX_WAIT ]; do
+    sleep 1
+    ELAPSED=$((ELAPSED + 1))
+    xcrun simctl io "$DESTINATION" screenshot "$SCREENSHOT" 2>/dev/null
+
+    # Compare screenshots by file hash (identical pixels = identical hash)
+    PREV_HASH=$(md5 -q "$PREV_SCREENSHOT" 2>/dev/null || md5sum "$PREV_SCREENSHOT" 2>/dev/null | cut -d' ' -f1)
+    CURR_HASH=$(md5 -q "$SCREENSHOT" 2>/dev/null || md5sum "$SCREENSHOT" 2>/dev/null | cut -d' ' -f1)
+
+    if [ "$PREV_HASH" = "$CURR_HASH" ]; then
+        STABLE_COUNT=$((STABLE_COUNT + 1))
+        if [ $STABLE_COUNT -ge $NEEDED ]; then
+            echo "UI stabilized after ${ELAPSED}s" >&2
+            break
+        fi
+    else
+        STABLE_COUNT=0
+        cp "$SCREENSHOT" "$PREV_SCREENSHOT"
+    fi
+done
+
+if [ $ELAPSED -ge $MAX_WAIT ]; then
+    echo "Timed out waiting for stable UI (${MAX_WAIT}s), using last screenshot" >&2
+fi
+
+rm -f "$PREV_SCREENSHOT"
 
 echo ""
-echo '{"success": true, "app": "'"$APP_PATH"'", "bundle_id": "'"$BUNDLE_ID"'", "screenshot": "'"$SCREENSHOT"'"}'
+echo '{"success": true, "app": "'"$APP_PATH"'", "bundle_id": "'"$BUNDLE_ID"'", "screenshot": "'"$SCREENSHOT"'", "stabilized_after_seconds": '"$ELAPSED"'}'
 echo ""
 echo "View the app by reading: $SCREENSHOT" >&2
